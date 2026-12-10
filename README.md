@@ -1,132 +1,78 @@
-# Chesstrain — échiquier d'analyse local
+# Chesstrain
 
-Site local pour analyser des parties d'échecs avec Stockfish 19. Il fonctionne sans connexion, sauf pour
-l'import de vos parties depuis lichess / chess.com.
+**A local chess analysis board with Stockfish 19 that reviews your games, explains your mistakes in plain words, and turns them into spaced-repetition exercises.** Runs entirely in the browser, offline (except importing games from lichess / chess.com). No account, no build step, no dependency.
 
-## Lancer
+![Game review of the Opera Game (Morphy, 1858): move classifications on the board, evaluation graph and accuracy for each player](docs/screenshot.png)
 
-Double-cliquer sur `start.bat`, ou :
+*Interface in French. [Version française du README](README.fr.md).*
 
+## Run it
+
+```bash
+node server.js        # or double-click start.bat on Windows
 ```
-node server.js
-```
 
-puis ouvrir http://localhost:8765/ (port modifiable : `set PORT=9000 && node server.js`).
+Then open http://localhost:8765/ (change the port with `PORT=9000 node server.js`).
 
-Le petit serveur Node (sans dépendance) envoie les en-têtes COOP/COEP nécessaires aux versions
-**multi-thread** de Stockfish.
+The tiny Node server (no dependencies) only serves the files with the COOP/COEP headers that the **multi-threaded** build of Stockfish needs. If the browser cannot start the engine's threads, Chesstrain falls back automatically: full engine → lite multi-thread → lite single-thread. A `web.config` is included to serve it from IIS instead.
 
-### Avec IIS (sans Node)
+## Features
 
-Le fichier `web.config` fourni configure IIS : types MIME (`.wasm`, `.json`, `.pgn`, `.mjs`),
-en-têtes COOP / COEP / CORP pour le multi-thread, page par défaut, et dossiers `node_modules` / `tools`
-masqués.
+**Analysis**
+- Import PGN (several games, variations, comments, NAGs, `[%clk]`) or FEN: paste, open a file, drag and drop, or Ctrl+V anywhere.
+- Import your last 10 to 100 games from a **lichess.org or chess.com** username (public APIs, no account).
+- Live analysis: evaluation bar, 1 to 5 engine lines with arrows, click a move in a line to play it.
+- **Threat view**: what the opponent would play if it were their move again, summarized in words ("threatens mate in 2", "threatens Bxf7, winning a rook").
+- **Demonstrations**: any engine line, or "show me the punishment" for a mistake, plays itself on the board.
 
-1. Gestionnaire IIS → *Sites* → *Ajouter un site Web* (ou clic droit sur un site → *Ajouter une application*).
-2. Chemin physique : `C:\Serveur\www\RandD\Chesstrain`.
-3. Ouvrir l'adresse du site. Le multi-thread demande un contexte sécurisé : `http://localhost` ou HTTPS.
-   Sur une autre adresse en HTTP simple, le site passe tout seul en version 1 thread.
+**Game review**
+- Every move is classified: brilliant, great, best, excellent, good, book, inaccuracy, mistake, miss, blunder; with accuracy per player and a clickable evaluation graph.
+- **Plain-language explanations**: "loses the queen after Bxf7+", "allows mate in 2 after Qh5", "Nxe5 won a rook".
+- Critical moments (mistakes, brilliant moves, sudden evaluation swings) are re-analysed 4 plies deeper.
+- Time spent per move (from `[%clk]`) and opening recognition (≈ 3,900 lichess openings, ECO codes, transpositions included).
 
-Si le navigateur ne sait pas lancer les threads du moteur, le site bascule automatiquement sur une version plus
-légère (complet → lite multi-thread → lite 1 thread) et l'indique une fois par session.
+**Library and statistics**
+- Every imported game is stored in the browser (IndexedDB) with its analysis; batch analysis of a selection.
+- Statistics: results, average accuracy (overall, as White, as Black), mistakes by game phase, accuracy over time, your biggest blunders (one click opens the game at that move), opening table.
 
-## Fonctions
+**Training**
+- **Exercises from your own mistakes**: each mistake, blunder or missed win becomes a puzzle, scheduled with Leitner boxes (10 min, 1 d, 3 d, 7 d, 16 d, 35 d). Another move is accepted if Stockfish rates it as good.
+- Play against Stockfish from any position (≈ 600 Elo to full strength).
+- **Guess the move**: replay a game guessing one side's moves, scored against the engine.
 
-### Analyse
-- **Import PGN** (une ou plusieurs parties, variantes, commentaires, NAG, `[%clk]`) et **FEN** :
-  coller, ouvrir un fichier, glisser-déposer un `.pgn` / `.fen`, ou Ctrl+V n'importe où.
-- **Import en ligne** : pseudo lichess.org ou chess.com → vos 10 à 100 dernières parties
-  (API publiques, sans compte). Le pseudo est retenu comme « mon pseudo » pour les statistiques.
-- **Analyse en direct** : barre d'évaluation, 1 à 5 lignes du moteur, flèches bleues, clic sur un coup
-  d'une ligne pour le jouer.
-- **Menace (T)** : ce que jouerait l'adversaire si c'était encore à lui (coup nul). Flèches rouges et
-  résumé en clair : « Menace de mat en 2 », « Menace Fxf7, qui gagnerait une tour »…
-- **Démonstration** : « ▶ Démo » sur chaque ligne, « Démontrer la meilleure ligne », « Voir la punition »
-  — la ligne se joue toute seule (pause, pas à pas, ajout comme variante).
-- **Aperçu au survol** : mini-échiquier sur les coups de la liste, des lignes du moteur, du graphique,
-  de la bibliothèque et des statistiques.
-- Lecture automatique (Espace), navigation ← → ↑ ↓ / molette, variantes, commentaires, flèches à la main
-  (clic droit + glisser).
+**Export**: PGN (with NAGs, optional `[%eval]`), FEN, PNG image of the position, animated GIF of the game or of a demonstration.
 
-### Revue de partie
-- Chaque coup est classé : Brillant (!!), Très bon (!), Meilleur, Excellent, Bon, Théorique,
-  Imprécision (?!), Erreur (?), Manqué, Gaffe (??). Icône sur l'échiquier, case colorée, flèche verte du
-  meilleur coup, précision des joueurs, graphique d'évaluation cliquable.
-- **Flèche rouge** : la réponse qui punit une imprécision, une erreur ou une gaffe.
-- **Explication en clair** : « Perd la dame après Fxf7+ », « Permet le mat en 2 après Dh5 »,
-  « Laisse le fou en f5 mal protégé », « Cxe5 gagnait une tour », « Sacrifie la dame pour forcer le mat en 3 »…
-- **Revérification des moments critiques** : fautes, coups brillants / très bons et changements brusques
-  d'évaluation sont réanalysés 4 demi-coups plus profond (désactivable dans ⚙).
-- **Temps de réflexion** par coup (si le PGN contient `[%clk]`), avec total, moyenne et plus longue
-  réflexion ; cliquer sur une barre pour aller au coup.
-- **Ouvertures** : base lichess (≈ 3 900 ouvertures, code ECO, nom traduit en français, nom anglais en
-  info-bulle), reconnaissance par position (transpositions comprises).
+## How moves are classified
 
-### Bibliothèque et statistiques
-- **Bibliothèque (B)** : chaque partie importée est enregistrée dans le navigateur (IndexedDB) avec ses
-  analyses. Recherche, filtres (analysées, non analysées, mes parties), ouverture, export PGN, suppression.
-- **Analyse par lot** : cocher des parties → « Analyser la sélection » (profondeur au choix, interruptible ;
-  la progression reste visible dans la barre du haut).
-- **Statistiques** : victoires / nulles / défaites, précision moyenne (globale, avec les Blancs, avec les
-  Noirs), coups par partie de chaque classe, erreurs par phase (ouverture, milieu, finale), évolution de la
-  précision, vos plus grosses fautes (clic = ouvrir la partie à ce coup), tableau des ouvertures.
+For each position Stockfish returns the two best moves. The evaluation is converted to a win probability (lichess formula) and the move played is judged by the probability it loses:
 
-### Entraînement
-- **Exercices tirés de vos erreurs** : chaque erreur, gaffe ou coup manqué d'une partie analysée devient un
-  exercice (vos coups seulement si votre pseudo est renseigné). Répétition espacée en boîtes de Leitner :
-  10 min, 1 j, 3 j, 7 j, 16 j, 35 j. Un autre coup que celui du moteur est accepté s'il est aussi bon
-  (vérification par Stockfish). Indice, solution, démonstration de la suite.
-- **Jouer contre Stockfish** depuis la position affichée, de ≈ 600 à pleine puissance (Elo limité
-  1400 à 2800), évaluation masquée ou non ; les coups sont ajoutés comme variante.
-- **Devine le coup** : rejouer une partie en devinant les coups d'un camp (ou des deux) ; 3 points pour le
-  coup de la partie ou mieux, 2 s'il est aussi bon, 1 s'il est jouable. Suite, graphique et moteur masqués.
-
-### Export
-- PGN (classification en NAG, évaluations `[%eval]` au choix, `[%clk]` conservés), FEN.
-- **Image PNG** de la position (flèches, icône de classification, légende).
-- **GIF animé** de la partie jusqu'au coup courant, ou de la démonstration en cours.
-
-## Comment les coups sont classés
-
-Pour chaque position, Stockfish donne les 2 meilleurs coups. L'évaluation est convertie en
-probabilité de gain (formule de lichess) et on mesure la perte causée par le coup joué :
-
-| Perte de probabilité | Classe |
+| Win probability lost | Class |
 | --- | --- |
-| coup du moteur | Meilleur |
+| engine's move | Best |
 | < 2 % | Excellent |
-| < 5 % | Bon |
-| < 10 % | Imprécision |
-| < 20 % | Erreur |
-| ≥ 20 % | Gaffe |
+| < 5 % | Good |
+| < 10 % | Inaccuracy |
+| < 20 % | Mistake |
+| ≥ 20 % | Blunder |
 
-- **Brillant** : meilleur coup (ou presque) qui sacrifie du matériel (échange statique sur les cases
-  attaquées), sans être déjà totalement gagnant autrement (sauf sacrifice menant au mat).
-- **Très bon** : le meilleur coup alors que la 2e option était nettement moins bonne (≥ 20 %).
-- **Manqué** : l'adversaire venait de faire une faute (ou un mat était disponible) et le coup joué
-  ne l'exploite pas, sans pour autant aggraver la position.
-- **Théorique** : position présente dans le livre d'ouvertures.
-- **Forcé** : seul coup légal.
+- **Brilliant**: the best move (or nearly) that sacrifices material, when the position was not already completely winning otherwise.
+- **Great**: the best move when the second option was much worse (≥ 20 %).
+- **Miss**: the opponent had just erred (or a mate was available) and the move does not exploit it.
 
-Précision par coup : `103,17 · e^(−0,0435 · perte%) − 3,17` ; précision de la partie : moyenne
-arithmétique et harmonique combinées.
-
-## Raccourcis
-
-← → coup précédent / suivant · ↑ ↓ début / fin · Espace lecture · F retourner · E moteur · T menace ·
-I importer · B bibliothèque · Échap quitter la démo / l'exercice.
+Move accuracy: `103.17 · e^(−0.0435 · loss%) − 3.17`; game accuracy combines the arithmetic and harmonic means.
 
 ## Structure
 
-- `index.html`, `css/style.css` — interface
-- `js/app.js` — contrôleur (échiquier, navigation, démo, revue, bibliothèque, entraînement, export)
-- `js/tree.js` — arbre de variantes, lecture / écriture PGN, FEN
-- `js/engine.js` — pilote UCI de Stockfish (Web Worker)
-- `js/review.js` — classification, précision, revue, données pour les statistiques
-- `js/explain.js` — explications en clair, position « coup nul » pour la menace
-- `js/openings.js` + `data/openings.json` — livre d'ouvertures (régénérer avec `node tools/build-openings.mjs <dossier tsv>`)
-- `js/library.js` — bibliothèque IndexedDB · `js/online.js` — import lichess / chess.com
-- `js/stats.js` — statistiques · `js/training.js` — exercices et répétition espacée
-- `js/timeuse.js` — temps par coup · `js/miniboard.js` — aperçus
-- `js/exporter.js`, `js/gif.js` — image PNG, encodeur GIF
-- `vendor/` — chess.js (BSD-2), chessground (GPL-3), Stockfish.js 19 (GPL-3) ; base d'ouvertures lichess (CC0)
+Plain ES modules, no framework, no bundler (≈ 5,500 lines):
+
+- `js/app.js`: controller (board, navigation, demos, review, library, training, export)
+- `js/engine.js`: UCI driver for Stockfish in a Web Worker, with automatic fallback
+- `js/review.js`: classification, accuracy, review data · `js/explain.js`: plain-language explanations, null-move threat
+- `js/tree.js`: variation tree, PGN / FEN reading and writing
+- `js/training.js`: exercises and spaced repetition · `js/stats.js`: statistics · `js/library.js`: IndexedDB library
+- `js/online.js`: lichess / chess.com import · `js/openings.js` + `data/openings.json`: opening book (`tools/build-openings.mjs` rebuilds it)
+- `js/exporter.js`, `js/gif.js`: PNG export and a small GIF encoder
+
+## License
+
+[GPL-3.0-or-later](LICENSE). Bundled in `vendor/`: [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19 (GPL-3), [chessground](https://github.com/lichess-org/chessground) (GPL-3), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2); opening data from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0).
