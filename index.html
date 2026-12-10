@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Chesstrain — Échiquier d'analyse</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%2381b64c'/%3E%3Ctext x='50' y='76' font-size='70' text-anchor='middle' fill='white'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="vendor/chessground/chessground.base.css">
+  <link rel="stylesheet" href="vendor/chessground/chessground.brown.css">
+  <link rel="stylesheet" href="vendor/chessground/chessground.cburnett.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="theme-brown">
+  <header class="topbar">
+    <div class="brand"><span class="logo">♞</span> Chesstrain <small>échiquier d'analyse</small></div>
+    <div class="opening" id="opening-name"></div>
+    <nav class="topnav">
+      <button id="btn-import" class="btn primary" title="Importer une partie (I)">Importer PGN / FEN</button>
+      <span id="batch-pill" class="batch-pill hidden"></span>
+      <button id="btn-library" class="btn" title="Bibliothèque de parties (B)">📚 Bibliothèque</button>
+      <button id="btn-stats" class="btn" title="Statistiques sur vos parties">📈 Stats</button>
+      <button id="btn-new" class="btn" title="Nouvelle analyse depuis la position initiale">Nouvelle</button>
+      <button id="btn-export" class="btn" title="Copier / télécharger le PGN">Exporter</button>
+      <button id="btn-settings" class="btn icon" title="Paramètres">⚙</button>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <!-- Colonne échiquier -->
+    <section class="board-col">
+      <div class="player" id="player-top"></div>
+      <div class="board-row">
+        <div class="evalbar" id="evalbar" title="Évaluation du moteur">
+          <div class="evalbar-fill"></div>
+          <span class="evalbar-text"></span>
+        </div>
+        <div class="board-wrap" id="board-wrap">
+          <div id="board"></div>
+          <div id="demo-flag" class="demo-flag hidden">DÉMONSTRATION</div>
+          <div id="promo" class="promo hidden"></div>
+        </div>
+      </div>
+      <div class="player" id="player-bottom"></div>
+      <div class="controls">
+        <button class="ctl" data-nav="first" title="Début (↑ / Début)"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14l-10-7z"/></svg></button>
+        <button class="ctl" data-nav="prev" title="Coup précédent (←)"><svg viewBox="0 0 24 24"><path d="M16 5v14L6 12z"/></svg></button>
+        <button class="ctl play" id="btn-play" title="Lecture automatique de la ligne (Espace)"><svg class="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+        <button class="ctl" data-nav="next" title="Coup suivant (→)"><svg viewBox="0 0 24 24"><path d="M8 5v14l10-7z"/></svg></button>
+        <button class="ctl" data-nav="last" title="Fin (↓ / Fin)"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10-7z"/></svg></button>
+        <span class="ctl-sep"></span>
+        <button class="ctl" id="btn-flip" title="Retourner l'échiquier (F)"><svg viewBox="0 0 24 24"><path d="M7 3 3 7h3v10h2V7h3zm10 18 4-4h-3V7h-2v10h-3z"/></svg></button>
+        <label class="speed" title="Vitesse de lecture / démonstration">
+          <svg viewBox="0 0 24 24"><path d="M12 4a9 9 0 0 0-9 9h2a7 7 0 1 1 14 0h2a9 9 0 0 0-9-9zm4.2 4.4-5.4 4.2a1.6 1.6 0 1 0 2.3 2.1z"/></svg>
+          <select id="speed">
+            <option value="400">0,4 s</option>
+            <option value="700">0,7 s</option>
+            <option value="1200">1,2 s</option>
+            <option value="2000">2 s</option>
+            <option value="3500">3,5 s</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <!-- Colonne latérale -->
+    <section class="side-col">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="analysis">Analyse</button>
+        <button class="tab" data-tab="review">Revue de partie <span class="tab-badge hidden" id="review-badge"></span></button>
+        <button class="tab" data-tab="train">Entraînement <span class="tab-badge hidden" id="train-badge"></span></button>
+        <button class="tab" data-tab="info">Partie &amp; PGN</button>
+      </div>
+
+      <!-- Onglet Analyse -->
+      <div class="tab-panel active" id="tab-analysis">
+        <div class="engine-box">
+          <div class="engine-head">
+            <label class="switch" title="Activer / couper le moteur (E)">
+              <input type="checkbox" id="engine-toggle" checked><span></span>
+            </label>
+            <div class="engine-title">
+              <span id="engine-eval" class="engine-eval">…</span>
+              <span id="engine-name">Stockfish</span>
+              <span id="engine-status" class="muted"></span>
+            </div>
+            <button class="mini threat-btn" id="btn-threat" title="Afficher la menace adverse : que jouerait l'adversaire si c'était encore à lui ? (T)">⚠ Menace</button>
+            <div class="engine-mpv" title="Nombre de lignes">
+              <button class="mini" id="mpv-minus">−</button><span id="mpv-val">3</span><button class="mini" id="mpv-plus">+</button>
+            </div>
+          </div>
+          <div id="engine-lines" class="engine-lines"></div>
+        </div>
+
+        <div id="demo-panel" class="demo-panel hidden"></div>
+
+        <div id="coach" class="coach"></div>
+
+        <div class="graph-box small" id="graph-small"></div>
+
+        <div class="moves-tools">
+          <button class="mini-btn" id="btn-promote" title="Promouvoir la variante">⤴ Promouvoir</button>
+          <button class="mini-btn" id="btn-delete" title="Supprimer ce coup et la suite">✕ Supprimer</button>
+          <button class="mini-btn" id="btn-comment" title="Commenter ce coup">✎ Commenter</button>
+          <span class="grow"></span>
+          <button class="mini-btn" id="btn-review-quick" title="Analyser toute la partie">⚡ Revue complète</button>
+        </div>
+        <div id="moves" class="moves" tabindex="-1"></div>
+      </div>
+
+      <!-- Onglet Revue -->
+      <div class="tab-panel" id="tab-review">
+        <div id="review-content"></div>
+      </div>
+
+      <!-- Onglet Entraînement -->
+      <div class="tab-panel" id="tab-train">
+        <div id="train-content"></div>
+      </div>
+
+      <!-- Onglet Partie -->
+      <div class="tab-panel" id="tab-info">
+        <div class="info-grid" id="headers-form"></div>
+        <div class="field">
+          <label>FEN de la position</label>
+          <div class="row">
+            <input type="text" id="fen-input" spellcheck="false">
+            <button class="btn" id="btn-copy-fen" title="Copier la FEN">Copier</button>
+            <button class="btn" id="btn-load-fen" title="Charger cette FEN comme nouvelle position">Charger</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Commentaire du coup courant</label>
+          <textarea id="comment-input" rows="3" placeholder="Votre commentaire…"></textarea>
+        </div>
+        <div class="field">
+          <label>PGN <span class="muted">(variantes, commentaires et classification incluses)</span></label>
+          <textarea id="pgn-output" rows="10" readonly spellcheck="false"></textarea>
+          <div class="row">
+            <button class="btn" id="btn-copy-pgn">Copier le PGN</button>
+            <button class="btn" id="btn-download-pgn">Télécharger .pgn</button>
+            <label class="check"><input type="checkbox" id="pgn-with-evals"> inclure les évaluations</label>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modale import -->
+  <div class="modal hidden" id="modal-import">
+    <div class="modal-box wide">
+      <div class="modal-head"><h2>Importer une partie</h2><button class="close" data-close>✕</button></div>
+      <p class="muted">Collez un <b>PGN</b> (une ou plusieurs parties, avec variantes et commentaires) ou une <b>FEN</b> (position). Vous pouvez aussi déposer un fichier <code>.pgn</code> / <code>.fen</code> / <code>.txt</code>.</p>
+      <div class="online-import">
+        <b>Mes parties en ligne</b>
+        <select id="online-src"><option value="lichess">lichess.org</option><option value="chesscom">chess.com</option></select>
+        <input id="online-user" placeholder="pseudo" spellcheck="false" autocomplete="off">
+        <select id="online-max" title="Nombre de parties"><option>10</option><option selected>20</option><option>50</option><option>100</option></select>
+        <button class="btn" id="btn-online">Récupérer</button>
+        <span id="online-status" class="muted"></span>
+      </div>
+      <div class="dropzone" id="dropzone">
+        <textarea id="import-text" rows="12" spellcheck="false" placeholder="[Event &quot;...&quot;]&#10;1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 ...&#10;&#10;ou&#10;&#10;rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"></textarea>
+      </div>
+      <div class="import-detect" id="import-detect"></div>
+      <div id="import-games" class="import-games hidden"></div>
+      <div class="row wrap">
+        <button class="btn" id="btn-file">📂 Ouvrir un fichier…</button>
+        <input type="file" id="file-input" accept=".pgn,.fen,.txt,text/plain" hidden>
+        <button class="btn ghost" data-example="opera">Exemple : Partie de l'Opéra (1858)</button>
+        <button class="btn ghost" data-example="immortal">Exemple : L'Immortelle (1851)</button>
+      </div>
+      <div class="modal-foot">
+        <label class="check"><input type="checkbox" id="import-autoreview" checked> Lancer la revue automatique après l'import</label>
+        <span class="grow"></span>
+        <button class="btn" data-close>Annuler</button>
+        <button class="btn hidden" id="btn-import-all" title="Enregistrer toutes les parties dans la bibliothèque">📚 Tout ajouter à la bibliothèque</button>
+        <button class="btn primary" id="btn-do-import">Importer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale paramètres -->
+  <div class="modal hidden" id="modal-settings">
+    <div class="modal-box">
+      <div class="modal-head"><h2>Paramètres</h2><button class="close" data-close>✕</button></div>
+      <div class="settings" id="settings-form"></div>
+      <div class="modal-foot"><span class="grow"></span><button class="btn primary" data-close>Fermer</button></div>
+    </div>
+  </div>
+
+  <!-- Modale export -->
+  <div class="modal hidden" id="modal-export">
+    <div class="modal-box wide">
+      <div class="modal-head"><h2>Exporter</h2><button class="close" data-close>✕</button></div>
+      <textarea id="export-text" rows="14" readonly spellcheck="false"></textarea>
+      <div class="modal-foot">
+        <label class="check"><input type="checkbox" id="export-evals"> inclure les évaluations</label>
+        <span class="grow"></span>
+        <button class="btn" id="btn-export-png" title="Image de la position actuelle (avec flèches)">🖼 Image PNG</button>
+        <button class="btn" id="btn-export-gif" title="Animation de la ligne principale jusqu'au coup courant, ou de la démonstration en cours">🎞 GIF animé</button>
+        <button class="btn" id="btn-export-fen">Copier la FEN</button>
+        <button class="btn" id="btn-export-download">Télécharger .pgn</button>
+        <button class="btn primary" id="btn-export-copy">Copier le PGN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale bibliothèque -->
+  <div class="modal hidden" id="modal-library">
+    <div class="modal-box xwide">
+      <div class="modal-head"><h2>📚 Bibliothèque de parties</h2><button class="close" data-close>✕</button></div>
+      <div class="lib-toolbar">
+        <input id="lib-search" placeholder="Rechercher : joueur, ouverture, événement, date…" spellcheck="false">
+        <select id="lib-filter">
+          <option value="all">Toutes les parties</option>
+          <option value="reviewed">Analysées</option>
+          <option value="todo">Non analysées</option>
+          <option value="mine">Mes parties</option>
+        </select>
+        <span class="grow"></span>
+        <span id="lib-count" class="muted"></span>
+      </div>
+      <div id="lib-batch" class="lib-batch hidden"></div>
+      <div class="lib-list" id="lib-list"></div>
+      <div class="modal-foot">
+        <label class="check"><input type="checkbox" id="lib-all"> tout sélectionner</label>
+        <span class="grow"></span>
+        <label class="check">Profondeur <select id="lib-depth"></select></label>
+        <button class="btn primary" id="btn-lib-analyze">⚡ Analyser la sélection</button>
+        <button class="btn" id="btn-lib-export">Exporter (PGN)</button>
+        <button class="btn danger" id="btn-lib-delete">Supprimer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale statistiques -->
+  <div class="modal hidden" id="modal-stats">
+    <div class="modal-box xwide">
+      <div class="modal-head"><h2>📈 Statistiques</h2><button class="close" data-close>✕</button></div>
+      <div class="stats-toolbar">
+        <label>Joueur(s) <input id="stats-names" placeholder="pseudo1, pseudo2" spellcheck="false"></label>
+        <span id="stats-hint" class="muted"></span>
+      </div>
+      <div id="stats-content" class="stats-content"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

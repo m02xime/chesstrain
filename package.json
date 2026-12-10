@@ -1,0 +1,10 @@
+{
+  "name": "chesstrain",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Échiquier d'analyse local : import PGN/FEN, Stockfish, classification des coups, démonstrations.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "GPL-3.0-or-later"
+}
